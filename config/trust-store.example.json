@@ -1,0 +1,8 @@
+[
+    {
+        "id": "dev-marketplace",
+        "emails": ["dev@example.com"],
+        "scopes": ["marketplace:submit", "marketplace:review"],
+        "tenant": "demo"
+    }
+]

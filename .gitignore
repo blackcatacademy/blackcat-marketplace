@@ -1,0 +1,6 @@
+/var/*.ndjson
+/var/*.prom
+/var/integration/**/*.ndjson
+/var/submissions/*.json
+/var/submissions/approved/*.json
+/var/submissions/*.tmp

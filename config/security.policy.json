@@ -1,0 +1,6 @@
+{
+    "allowed_licenses": ["MIT", "Apache-2.0", "BSD-3-Clause"],
+    "banned_tags": ["root-access", "experimental-only"],
+    "required_checks": ["schema", "lint", "sandbox"],
+    "max_bundle_size_kb": 512
+}

@@ -1,0 +1,17 @@
+{
+  "name": "Analytics Ops Widget",
+  "version": "0.3.1",
+  "author": { "id": "ops-team", "display": "Ops Team" },
+  "license": "MIT",
+  "description": "Widget zobrazující latence a error rate pro ops dashboard.",
+  "tags": ["analytics", "ops"],
+  "repo": "https://github.com/blackcat/analytics-widget",
+  "entry": "@blackcat/frontend-core/analytics",
+  "dependencies": ["@blackcat/frontend-core"],
+  "preview": { "image": "assets/analytics-dashboard.png" },
+  "pricing": { "model": "free" },
+  "env": {
+    "ANALYTICS_GRAPHQL": "https://analytics.local/graphql",
+    "OBSERVABILITY_METRICS": "https://observability.local/api"
+  }
+}

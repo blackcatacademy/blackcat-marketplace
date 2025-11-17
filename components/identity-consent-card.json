@@ -1,0 +1,27 @@
+{
+  "name": "Identity Consent Card",
+  "version": "1.2.0",
+  "author": {
+    "id": "blackcat",
+    "display": "BlackCat Team"
+  },
+  "license": "MIT",
+  "description": "Consent capture component for identity portal.",
+  "tags": ["identity", "consent", "frontend"],
+  "repo": "https://github.com/blackcat/identity-ui",
+  "entry": "@blackcat/identity-ui/ConsentCard",
+  "dependencies": ["@blackcat/frontend-core"],
+  "preview": {
+    "image": "assets/identity-portal.png",
+    "demo": "https://blackcat.dev/identity-demo"
+  },
+  "pricing": {
+    "model": "subscription",
+    "amount": 29,
+    "currency": "USD"
+  },
+  "env": {
+    "IDENTITY_API_BASE": "https://identity.local/api",
+    "AUTH_CLIENT_ID": "demo-client"
+  }
+}

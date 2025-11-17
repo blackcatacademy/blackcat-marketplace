@@ -1,0 +1,202 @@
+#!/usr/bin/env php
+<?php
+declare(strict_types=1);
+
+require __DIR__ . '/../src/autoload.php';
+
+use BlackCat\Marketplace\Catalog\CatalogService;
+
+$service = new CatalogService(__DIR__ . '/../components');
+
+$argv = $_SERVER['argv'] ?? [];
+$command = $argv[1] ?? 'help';
+$args = array_slice($argv, 2);
+
+switch ($command) {
+    case 'list':
+        runList($service, $args);
+        break;
+    case 'show':
+        runShow($service, $args);
+        break;
+    case 'export':
+        runExport($service, $args);
+        break;
+    case 'env':
+        runEnv($service, $args);
+        break;
+    case 'help':
+    default:
+        printHelp();
+        exit($command === 'help' ? 0 : 1);
+}
+
+function runList(CatalogService $service, array $args): void
+{
+    $options = parseOptions($args);
+    $manifests = $service->filter(
+        $options['tags'] ?? null,
+        $options['pricing'] ?? null,
+        $options['search'] ?? null
+    );
+
+    if (($options['format'] ?? 'table') === 'json') {
+        echo json_encode(array_map(static fn ($m) => $m->toArray(), $manifests), JSON_PRETTY_PRINT) . PHP_EOL;
+        return;
+    }
+
+    if ($manifests === []) {
+        echo "No components match filters.\n";
+        return;
+    }
+
+    $headers = ['ID', 'Name', 'Version', 'Tags', 'Pricing'];
+    $rows = [$headers];
+    foreach ($manifests as $manifest) {
+        $data = $manifest->toArray();
+        $rows[] = [
+            $manifest->id(),
+            (string) ($data['name'] ?? ''),
+            (string) ($data['version'] ?? ''),
+            implode(',', $manifest->tags()),
+            (string) ($manifest->pricingModel() ?? 'n/a'),
+        ];
+    }
+
+    renderTable($rows);
+}
+
+function runShow(CatalogService $service, array $args): void
+{
+    $id = $args[0] ?? null;
+    if ($id === null) {
+        fwrite(STDERR, "Usage: catalog show <component-id>\n");
+        exit(1);
+    }
+
+    $manifest = $service->find($id);
+    if ($manifest === null) {
+        fwrite(STDERR, "Component '{$id}' not found.\n");
+        exit(1);
+    }
+
+    echo json_encode($manifest->toArray(), JSON_PRETTY_PRINT) . PHP_EOL;
+}
+
+function runExport(CatalogService $service, array $args): void
+{
+    $options = parseOptions($args);
+    $filters = [
+        $options['tags'] ?? null,
+        $options['pricing'] ?? null,
+        $options['search'] ?? null,
+    ];
+
+    $array = $service->exportArray(...$filters);
+    $format = $options['format'] ?? 'json';
+
+    switch ($format) {
+        case 'ndjson':
+            foreach ($array as $item) {
+                echo json_encode($item, JSON_UNESCAPED_SLASHES) . PHP_EOL;
+            }
+            break;
+        case 'json':
+        default:
+            echo json_encode($array, JSON_PRETTY_PRINT) . PHP_EOL;
+    }
+}
+
+function runEnv(CatalogService $service, array $args): void
+{
+    $id = $args[0] ?? null;
+    if ($id === null) {
+        fwrite(STDERR, "Usage: catalog env <component-id> [--installer]\n");
+        exit(1);
+    }
+
+    $manifest = $service->find($id);
+    if ($manifest === null) {
+        fwrite(STDERR, "Component '{$id}' not found.\n");
+        exit(1);
+    }
+
+    $env = $manifest->env();
+    if (!is_array($env) || $env === []) {
+        echo "# No env hints for {$id}\n";
+        return;
+    }
+
+    foreach ($env as $key => $value) {
+        echo sprintf("%s=%s\n", $key, $value);
+    }
+}
+
+function renderTable(array $rows): void
+{
+    $widths = [];
+    foreach ($rows as $row) {
+        foreach ($row as $idx => $cell) {
+            $widths[$idx] = max($widths[$idx] ?? 0, strlen((string) $cell));
+        }
+    }
+
+    foreach ($rows as $index => $row) {
+        $line = [];
+        foreach ($row as $idx => $cell) {
+            $line[] = str_pad((string) $cell, $widths[$idx]);
+        }
+        echo implode(' ', $line) . PHP_EOL;
+
+        if ($index === 0) {
+            echo str_repeat('-', array_sum($widths) + \count($widths) - 1) . PHP_EOL;
+        }
+    }
+}
+
+/**
+ * @return array{tags?:list<string>,pricing?:string,search?:string,format?:string}
+ */
+function parseOptions(array $args): array
+{
+    $options = [];
+    $count = \count($args);
+    for ($i = 0; $i < $count; $i++) {
+        $arg = $args[$i];
+        if (str_starts_with($arg, '--tag=')) {
+            $options['tags'][] = substr($arg, 6);
+        } elseif ($arg === '--tag') {
+            if (isset($args[$i + 1])) {
+                $options['tags'][] = $args[++$i];
+            }
+        } elseif (str_starts_with($arg, '--pricing=')) {
+            $options['pricing'] = substr($arg, 10);
+        } elseif ($arg === '--pricing' && isset($args[$i + 1])) {
+            $options['pricing'] = $args[++$i];
+        } elseif (str_starts_with($arg, '--search=')) {
+            $options['search'] = substr($arg, 9);
+        } elseif ($arg === '--search' && isset($args[$i + 1])) {
+            $options['search'] = $args[++$i];
+        } elseif (str_starts_with($arg, '--format=')) {
+            $options['format'] = substr($arg, 9);
+        } elseif ($arg === '--format' && isset($args[$i + 1])) {
+            $options['format'] = $args[++$i];
+        }
+    }
+
+    return $options;
+}
+
+function printHelp(): void
+{
+    echo <<<TXT
+BlackCat Marketplace Catalog CLI
+
+Usage:
+  catalog list [--tag=identity] [--pricing=free] [--search=keyword] [--format=json|table]
+  catalog show <component-id>
+  catalog export [--format=json|ndjson] [--tag=identity]
+  catalog env <component-id>          # print env hints (.env format)
+
+TXT;
+}

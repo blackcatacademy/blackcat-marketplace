@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MarketplaceComponent",
+  "type": "object",
+  "required": [
+    "name",
+    "version",
+    "author",
+    "license",
+    "description",
+    "tags",
+    "repo",
+    "entry",
+    "pricing",
+    "preview"
+  ],
+  "properties": {
+    "name": { "type": "string" },
+    "version": { "type": "string" },
+    "author": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "display": { "type": "string" },
+        "contact": { "type": "string" }
+      },
+      "required": ["id", "display"]
+    },
+    "license": { "type": "string" },
+    "description": { "type": "string" },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "repo": { "type": "string", "description": "GitHub repo URL" },
+    "entry": { "type": "string", "description": "npm package or bundle entry" },
+    "dependencies": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Other marketplace component IDs this depends on"
+    },
+    "preview": {
+      "type": "object",
+      "properties": {
+        "image": { "type": "string" },
+        "demo": { "type": "string" }
+      },
+      "required": ["image"]
+    },
+    "pricing": {
+      "type": "object",
+      "properties": {
+        "model": { "type": "string", "enum": ["free", "one_time", "subscription", "usage"] },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" }
+      },
+      "required": ["model"]
+    }
+  }
+}

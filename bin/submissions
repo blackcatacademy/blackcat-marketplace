@@ -1,0 +1,145 @@
+#!/usr/bin/env php
+<?php
+declare(strict_types=1);
+
+require __DIR__ . '/../src/autoload.php';
+
+use BlackCat\Marketplace\Config\MarketplaceConfig;
+use BlackCat\Marketplace\Submission\SubmissionPipeline;
+use BlackCat\Marketplace\Telemetry\MarketplaceMetrics;
+use InvalidArgumentException;
+
+$configPath = $argv[1] ?? getenv('BLACKCAT_MARKETPLACE_CONFIG') ?? __DIR__ . '/../config/example.marketplace.php';
+$command = $argv[2] ?? 'help';
+$args = array_slice($argv, 3);
+
+try {
+    $config = MarketplaceConfig::fromFile($configPath);
+    $metrics = new MarketplaceMetrics($config->telemetryFile());
+    $pipeline = new SubmissionPipeline($config, $metrics);
+} catch (Throwable $e) {
+    fwrite(STDERR, "Failed to load marketplace config: {$e->getMessage()}\n");
+    exit(1);
+}
+
+try {
+    match ($command) {
+        'list' => commandList($pipeline),
+        'show' => commandShow($pipeline, $args),
+        'submit' => commandSubmit($pipeline, $args),
+        'run' => commandRun($pipeline),
+        default => printHelp($argv[0]),
+    };
+} catch (Throwable $e) {
+    fwrite(STDERR, $e->getMessage() . PHP_EOL);
+    exit(1);
+}
+
+function commandList(SubmissionPipeline $pipeline): void
+{
+    $records = $pipeline->all();
+    if ($records === []) {
+        echo "No submissions stored.\n";
+        return;
+    }
+
+    $rows = [['ID', 'Component', 'Developer', 'Status', 'Tenant']];
+    foreach ($records as $record) {
+        $rows[] = [
+            $record->id(),
+            $record->componentId(),
+            $record->developerEmail(),
+            $record->status(),
+            $record->tenant() ?? 'n/a',
+        ];
+    }
+
+    renderTable($rows);
+}
+
+function commandShow(SubmissionPipeline $pipeline, array $args): void
+{
+    $id = $args[0] ?? null;
+    if ($id === null) {
+        throw new InvalidArgumentException('Usage: submissions <config> show <submission-id>');
+    }
+
+    $record = $pipeline->find($id);
+    echo json_encode($record->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL;
+}
+
+function commandSubmit(SubmissionPipeline $pipeline, array $args): void
+{
+    $file = $args[0] ?? null;
+    $developer = $args[1] ?? null;
+    $tenant = null;
+
+    foreach ($args as $arg) {
+        if (str_starts_with($arg, '--tenant=')) {
+            $tenant = substr($arg, 9);
+        }
+    }
+
+    if ($file === null || $developer === null) {
+        throw new InvalidArgumentException('Usage: submissions <config> submit manifest.json dev@example.com [--tenant=demo]');
+    }
+
+    $record = $pipeline->submit($file, $developer, $tenant);
+    echo "Stored submission {$record->id()} for component {$record->componentId()}.\n";
+}
+
+function commandRun(SubmissionPipeline $pipeline): void
+{
+    $processed = $pipeline->run();
+    if ($processed === []) {
+        echo "No pending submissions.\n";
+        return;
+    }
+
+    foreach ($processed as $record) {
+        echo sprintf(
+            "[%s] %s (%s)\n",
+            strtoupper($record->status()),
+            $record->componentId(),
+            $record->id()
+        );
+    }
+}
+
+function renderTable(array $rows): void
+{
+    $widths = [];
+    foreach ($rows as $row) {
+        foreach ($row as $i => $cell) {
+            $widths[$i] = max($widths[$i] ?? 0, strlen((string) $cell));
+        }
+    }
+
+    foreach ($rows as $index => $row) {
+        $line = [];
+        foreach ($row as $i => $cell) {
+            $line[] = str_pad((string) $cell, $widths[$i]);
+        }
+        echo implode('  ', $line) . PHP_EOL;
+
+        if ($index === 0) {
+            echo str_repeat('-', array_sum($widths) + (count($widths) - 1) * 2) . PHP_EOL;
+        }
+    }
+}
+
+function printHelp(string $script): void
+{
+    echo <<<TXT
+Marketplace submissions CLI
+
+Usage:
+  php {$script} <config> list
+  php {$script} <config> show <submission-id>
+  php {$script} <config> submit manifest.json dev@example.com [--tenant=demo]
+  php {$script} <config> run
+
+Env vars:
+  BLACKCAT_MARKETPLACE_CONFIG – optional path to config file if omitted as first argument
+TXT;
+}
